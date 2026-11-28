@@ -27,7 +27,7 @@ S.meter = { type = "damage", main = "starfire", avgOf = "starfires", mainName = 
              { key = "wrath", label = L["Wrath"], ids = S.WRATH, show = true },
              { key = "moonfire", label = L["Moonfire"], ids = { 8921, 8924, 8925, 8926, 8927, 8928, 8929, 9833, 9834, 9835 }, show = true } } }
 S.text = { up = L["ECLIPSE!"], spent = L["FAST STARFIRE!"], wasted = L["CHARGES LOST"], waiting = L["Waiting for Eclipse..."],
-  gainedL = L["charges"], spentL = L["fast Starfires"], classOnly = L["this box only shows on a Druid."],
+  gainedL = L["charges"], spentL = L["fast"], classOnly = L["this box only shows on a Druid."],
   noLine = L["No Starfire meter line: counting procs only."] }
 S.sounds = { starfire = 568008, moonfire = 569023, nature = 569708 }
 S.theme = { frame = "5E6FD0", title = "E2E6FF", accent = "B9C6FF", bg = { 0.02, 0.02, 0.07 }, sound = 568008, order = { 574, 134, 573 },

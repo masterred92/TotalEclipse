@@ -43,6 +43,7 @@ function UI.ApplyTheme(th)
   frame.bar:SetStatusBarColor(th.accent[1], th.accent[2], th.accent[3])
   frame.glow:SetColorTexture(th.accent[1], th.accent[2], th.accent[3], 0.18)
   frame.tree:SetText(th.tree or "")
+  UI.ColorHead()
   UI.Refresh()
 end
 
@@ -234,7 +235,7 @@ function UI.OnSpent()
 end
 function UI.OnWaste(kind, n)
   local word = kind == "capped" and L["capped"] or (kind == "overwritten" and L["overwritten"] or L["expired"])
-  flash = { text = ("%s  -%d %s"):format(S.text.wasted, n, word), untilT = clock() + FLASH_SECONDS }
+  flash = { text = ("%s  -%d %s"):format(S.text.wasted, n, word), untilT = clock() + FLASH_SECONDS, waste = true }
   UI.RenderLive()
 end
 function UI.OnCombat()
@@ -301,10 +302,21 @@ function UI.CountText()
   return ("%d/%d"):format(f.spent or 0, f.gained or 0)
 end
 
+function UI.ColorHead()
+  if not frame then return end
+  if flash and clock() < flash.untilT and flash.waste then
+    frame.head:SetTextColor(1, 0.35, 0.2)
+  elseif E.theme and E.theme.accent then
+    local a = E.theme.accent
+    frame.head:SetTextColor(a[1], a[2], a[3])
+  end
+end
+
 function UI.RenderLive()
   if not frame then return end
   frame.head:SetText(UI.Headline())
   frame.count:SetText(UI.CountText())
+  UI.ColorHead()
 end
 
 function UI.Refresh()

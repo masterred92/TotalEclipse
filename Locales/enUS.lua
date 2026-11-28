@@ -51,7 +51,6 @@ ns.Core.AddLocale("enUS", {
   ["compact mode:"] = true,
   ["expired"] = true,
   ["fast"] = true,
-  ["fast Starfires"] = true,
   ["for the commands."] = true,
   ["forget the auto-learned spell IDs"] = true,
   ["forgot the learned spell IDs; they are detected again on the next proc."] = true,

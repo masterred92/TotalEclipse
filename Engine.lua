@@ -28,7 +28,7 @@ local DROP_WAIT = 0.4 -- seconds to wait for a spender after a buff disappears b
 
 E.SOUND_MODES = { every = true, spend = true, record = true, off = true }
 E.DEFAULTS = {
-  shown = true, locked = false, scale = 1, width = 250, height = 176, sound = "every", soundFile = "theme",
+  shown = true, locked = false, scale = 1, width = 280, height = 176, sound = "every", soundFile = "theme",
   fade = true,          -- out of combat the box rests at 35% alpha
   compact = false,      -- one slim strip: headline, count and bar
   clickThrough = false, -- while locked, clicks pass through the box

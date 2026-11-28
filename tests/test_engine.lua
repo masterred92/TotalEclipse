@@ -19,6 +19,7 @@ check(_G[S.db] and _G[S.db].session, "saved variables " .. S.db .. " set up")
 check(_G[S.global] == E, "global " .. S.global)
 check(UI.Frame() and UI.Frame():IsShown(), "box built and shown for the right class")
 check(E.theme and E.theme.sound == S.theme.trees[skill].sound, "spec theme and its alert sound")
+check(E.DEFAULTS.width == 280, "default width 280")
 for _, cmd in ipairs(S.slash) do
   local found = false
   for k in pairs(SlashCmdList) do for i = 1, 5 do if _G["SLASH_" .. k .. i] == cmd then found = true end end end
