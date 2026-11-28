@@ -1,0 +1,40 @@
+# Total Eclipse
+
+Eclipse counter for Balance Druids: flashes ECLIPSE! with your charges, counts fast Starfires, charges lost to the cap or the clock, then Starfire's share and average from the game's own damage meter.
+
+Made for **WoW: Forever** (client 1.60.1, Interface 16001). It only shows for a Druid; the colours and alert sound follow the talent tree you have the most points in.
+
+## How the numbers work
+- Every Wrath gives Eclipse charges that cut your next Starfires' cast time, up to 4 charges, for 15 seconds.
+- Every Starfire is sorted **fast** (cast on a charge, one charge used) or **slow** (no charge).
+- **Wasted** charges: Wraths cast while you already hold 4 (capped), and charges still left when Eclipse runs out.
+- After combat: Starfire's share of your damage and its average hit, with Wrath and Moonfire, from Blizzard's own damage meter.
+- When the client hides the buff in combat, Total Eclipse tells a fast Starfire by its cast time (shorter than the normal one it learns from your own casts). Gains and wasted charges are only counted when the buff can be seen.
+
+Damage and healing numbers are never guessed: in combat the game keeps them secret from addons, so they are read from Blizzard's own meter once the fight ends. If a number can't be read, the box says so.
+
+## Features
+- ECLIPSE! flash with your charges and the seconds left
+- Fast and slow Starfire tally, and Wraths cast
+- Capped and expired charges counted as wasted
+- Starfire, Wrath and Moonfire share and Starfire average after every fight
+- Best Starfire average of the session, with its own sound
+- Fight and session counts, saved between sessions (`KennyTotalEclipseDB`)
+- Idle fade, compact strip, click-through when locked, right-click quick menu
+- Blizzard sounds and textures only
+
+## Slash commands
+- `/eclipse` (or `/totaleclipse`): help
+- `/eclipse test`: 10-second preview of the proc look
+- `/eclipse lock` / `unlock`, `resetpos`, `scale 0.5-2`, `size <w> <h>`, `show` / `hide`
+- `/eclipse sound every|spend|record|off`, `/eclipse soundfile theme|<name>`
+- `/eclipse fade`, `compact`, `clickthrough`, `menu` (right-click the box for the same menu)
+- `/eclipse meter`: what the damage meter shows for your last fight
+- `/eclipse learn`, `learn show`, `learn clear`: records spell IDs, buffs and meter lines for checking in game
+- `/eclipse theme`, `debug`, `report`, `reset` (clears the session)
+
+## Development
+`tests/run.sh <path to wow-ui-source, forever branch>` runs `luac -p`, luacheck, the locale check, the mock-client tests and the checks against Blizzard's Forever API docs.
+
+## License
+MIT, see [LICENSE](LICENSE).

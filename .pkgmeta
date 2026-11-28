@@ -1,0 +1,14 @@
+# BigWigsMods/packager config. Publishing stays off until Kenny approves and the Wago / CurseForge projects exist.
+package-as: TotalEclipse
+
+ignore:
+  - tests
+  - tools
+  - .luacheckrc
+  - media/icon.png
+  - media/screenshots
+  - store-text-TotalEclipse.md
+
+manual-changelog:
+  filename: CHANGELOG.md
+  markup-type: markdown

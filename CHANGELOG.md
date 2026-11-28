@@ -1,0 +1,11 @@
+# Changelog
+
+## 1.0.0
+- First release: Eclipse charge counter for Balance Druids on WoW: Forever.
+- ECLIPSE! flash with your charges and the seconds left.
+- Fast and slow Starfire tally, and Wraths cast.
+- Capped and expired charges counted as wasted.
+- Starfire, Wrath and Moonfire share and Starfire average after every fight.
+- Best Starfire average of the session, with its own sound.
+- Detection picks itself at login and every pull: the Eclipse buff when the game lets addons read it, else the proc's own cast event or the Starfire's cast time or cost; `/eclipse debug` shows which one is in use.
+- Fight and session counts, idle fade, compact mode, click-through, right-click menu and learn mode.

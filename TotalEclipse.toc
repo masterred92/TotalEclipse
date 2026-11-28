@@ -1,0 +1,18 @@
+## Interface: 16001
+## Title: Total Eclipse
+## Notes: Eclipse counter for Balance Druids: flashes ECLIPSE! with your charges, counts fast Starfires, charges lost to the cap or the clock, then Starfire's share and average from the game's own damage meter. Blizzard sounds and textures only.
+## Author: Kenny
+## Version: 1.0.0
+## SavedVariables: KennyTotalEclipseDB
+## X-License: MIT
+## IconTexture: Interface\AddOns\TotalEclipse\media\icon
+## X-Category: Combat
+## X-Website: https://github.com/masterred92/TotalEclipse
+
+Libs\KennyShared\Compat.lua
+Libs\KennyShared\Core.lua
+Libs\KennyShared\Hub.lua
+Locales\enUS.lua
+Spec.lua
+Engine.lua
+Frame.lua
