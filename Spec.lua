@@ -2,8 +2,8 @@
 --
 -- Forever's talent (wowforeverbuilder, client text): Wrath cuts the cast time of your next 2 Starfires by 0.17/0.33/0.50
 -- sec, stores up to 4 charges and lasts 15 sec. Client data (wago.tools db2, build 1.60.1.71037): talent 408248, the
--- charge buff 441260 (flat cast-time modifier). Starfire ranks 2912, 8949-8951, 9875, 9876, 25298; Wrath 5176-5180,
--- 6780, 8905, 9912.
+-- charge buff 408255 (stacks to 4, 15 sec; 408248 is the talent). Starfire ranks 2912, 8949-8951, 9875, 9876, 25298;
+-- Wrath 5176-5180, 6780, 8905, 9912. (441260, also named Eclipse, never expires and is not the charge buff.)
 --
 -- What it counts: charges gained, Starfires cast on a charge, Wraths cast at 4 charges (capped: that charge is lost)
 -- and charges left when Eclipse runs out. When the buff is hidden in combat, a Starfire is "on a charge" when its
@@ -19,7 +19,7 @@ S.slash = { "/eclipse", "/totaleclipse" }
 S.frameIcon = "Interface\\Icons\\Spell_Arcane_StarFire"
 S.STARFIRE = { 2912, 8949, 8950, 8951, 9875, 9876, 25298 }
 S.WRATH = { 5176, 5177, 5178, 5179, 5180, 6780, 8905, 9912 }
-S.proc = { auras = { 441260 }, max = 4, seconds = 15, consumeAll = false }
+S.proc = { auras = { 408255 }, auraNames = { ["Eclipse"] = true }, max = 4, seconds = 15, consumeAll = false }
 S.speedMode = "speed"
 S.counters = { "starfires", "fast", "slow", "wraths" }
 S.meter = { type = "damage", main = "starfire", avgOf = "starfires", mainName = L["Starfire"],
@@ -37,11 +37,13 @@ S.theme = { frame = "5E6FD0", title = "E2E6FF", accent = "B9C6FF", bg = { 0.02, 
 local SF, WR = {}, {}
 for _, id in ipairs(S.STARFIRE) do SF[id] = true end
 for _, id in ipairs(S.WRATH) do WR[id] = true end
+local function isStar(E, id) return SF[id] or E.Like(id, 2912) end
+local function isWrath(E, id) return WR[id] or E.Like(id, 5176) end
 local pending = {}
 local FAST_MS = 100 -- a Starfire at least this much shorter than normal was on a charge (rank 1 is 170 ms)
 
 function S.OnCastStart(E, spellID, guid)
-  if not SF[spellID] then return end
+  if not isStar(E, spellID) then return end
   local ct = E.CastTime(spellID)
   local base = E.NoteBase("starfire", ct)
   if E.mode == "aura" then pending[guid or "?"] = E.proc.up
@@ -49,11 +51,11 @@ function S.OnCastStart(E, spellID, guid)
 end
 
 function S.OnCast(E, spellID, guid)
-  if WR[spellID] then
+  if isWrath(E, spellID) then
     E.Bump("wraths")
     return
   end
-  if not SF[spellID] then return end
+  if not isStar(E, spellID) then return end
   local fast = pending[guid or "?"]
   pending[guid or "?"] = nil
   E.Bump("starfires")

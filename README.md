@@ -20,6 +20,7 @@ Damage and healing numbers are never guessed: in combat the game keeps them secr
 - Starfire, Wrath and Moonfire share and Starfire average after every fight
 - Best Starfire average of the session, with its own sound
 - Fight and session counts, saved between sessions (`KennyTotalEclipseDB`)
+- Finds its own spell IDs: on the first proc it matches the real buff or cast by name and behaviour and saves it, so nothing needs setting up
 - Idle fade, compact strip, click-through when locked, right-click quick menu
 - Blizzard sounds and textures only
 
@@ -30,7 +31,8 @@ Damage and healing numbers are never guessed: in combat the game keeps them secr
 - `/eclipse sound every|spend|record|off`, `/eclipse soundfile theme|<name>`
 - `/eclipse fade`, `compact`, `clickthrough`, `menu` (right-click the box for the same menu)
 - `/eclipse meter`: what the damage meter shows for your last fight
-- `/eclipse learn`, `learn show`, `learn clear`: records spell IDs, buffs and meter lines for checking in game
+- `/eclipse relearn`: forget the spell IDs the addon learned by itself (it finds them again on the next proc)
+- `/eclipse learn`, `learn show`, `learn clear`: learn mode, records spell IDs, buffs and meter lines
 - `/eclipse theme`, `debug`, `report`, `reset` (clears the session)
 
 ## Development

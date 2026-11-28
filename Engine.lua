@@ -110,9 +110,11 @@ end
 
 -- ---------- detection mode ----------
 local P = S.proc
-local AURAS = P.auras or {}
-local PROC_CASTS = E.Set(P.casts)
+local DEFAULT_AURAS, DEFAULT_CASTS = P.auras or {}, P.casts or {}
+local AURAS = {}            -- proc buff IDs in use: learned ones first, then the built-in ones (rebuilt by E.ApplyLearned)
+local PROC_CASTS = {}       -- proc cast IDs in use (same idea)
 E.PROC_CASTS = PROC_CASTS
+function E.AuraIDs() return AURAS end
 E.mode, E.restricted, E.secrecy, E.auraReadable, E.castsSeen = "none", nil, nil, false, 0
 
 function E.EvaluateMode()
@@ -229,6 +231,7 @@ function E.LastSpend() return lastSpend end
 function E.OnAura(unit)
   if unit ~= "player" then return end
   if settings and settings.learn and not C.InCombat() then E.LearnAuras() end
+  E.AutoLearnAura()
   local up, stacks, exp = E.ReadAura()
   local p = E.proc
   if up == true then
@@ -263,6 +266,160 @@ function E.NoteBase(key, ct)
 end
 function E.Base(key) return db and type(db.base) == "table" and db.base[key] or nil end
 
+-- ---------- auto-learn ----------
+-- The first time the proc really happens the addon finds its true spell ID by name plus behaviour and saves it in
+-- db.learned, so a wrong or missing built-in ID never needs a player to do anything. The built-in IDs stay as fallbacks.
+--   buff procs: a helpful aura on the player with the proc's name (in the player's language, taken from the built-in
+--     ID), applied by the player, with a real duration close to the proc's (a permanent aura of the same name is ignored).
+--   cast procs: a cast event of the proc's name; for copies of your own spell (Overload) it must come within 0.6 sec
+--     of that spell, with the same name and an ID not on the known list.
+local nameCache = {}
+local function nameOf(id)
+  if nameCache[id] == nil then
+    local n = C_Spell and C_Spell.GetSpellName and call(C_Spell.GetSpellName, id)
+    nameCache[id] = type(n) == "string" and n or false
+  end
+  return nameCache[id] or nil
+end
+E.NameOf = nameOf
+-- Does spell id have the same name as the reference spell? Catches ranks and hotfix IDs a built-in list lacks.
+function E.Like(id, refID)
+  local a = nameOf(id)
+  return a ~= nil and a == nameOf(refID)
+end
+
+local function learnedBook2()
+  db.learned = type(db.learned) == "table" and db.learned or {}
+  local l = db.learned
+  l.auras, l.casts = type(l.auras) == "table" and l.auras or {}, type(l.casts) == "table" and l.casts or {}
+  return l
+end
+
+-- Rebuild the aura and cast lists: learned IDs first, built-in ones after.
+function E.ApplyLearned()
+  for i = #AURAS, 1, -1 do AURAS[i] = nil end
+  for k in pairs(PROC_CASTS) do PROC_CASTS[k] = nil end
+  local l = db and type(db.learned) == "table" and db.learned or nil
+  local seen = {}
+  local function addAura(id) if type(id) == "number" and not seen[id] then seen[id] = true; AURAS[#AURAS + 1] = id end end
+  if l and type(l.auras) == "table" then
+    local ids = {}
+    for id in pairs(l.auras) do if type(id) == "number" then ids[#ids + 1] = id end end
+    table.sort(ids)
+    for _, id in ipairs(ids) do addAura(id) end
+  end
+  for _, id in ipairs(DEFAULT_AURAS) do addAura(id) end
+  for i, id in ipairs(DEFAULT_CASTS) do PROC_CASTS[id] = i end
+  if l and type(l.casts) == "table" then for id in pairs(l.casts) do if type(id) == "number" then PROC_CASTS[id] = 0 end end end
+end
+
+local function isDefault(list, id) for _, v in ipairs(list) do if v == id then return true end end return false end
+
+-- Names the proc buff goes by: English text from the Spec plus the client's own name for the built-in IDs.
+local function procNames(ids, extra)
+  local set = {}
+  for n in pairs(extra or {}) do set[n] = true end
+  for _, id in ipairs(ids) do local n = nameOf(id); if n then set[n] = true end end
+  return set
+end
+
+local lastScan = 0
+function E.AutoLearnAura(force)
+  if not (db and P.auraNames and C_UnitAuras and C_UnitAuras.GetAuraDataByIndex) then return end
+  local l = learnedBook2()
+  if l.auraDone then return end
+  local t = now()
+  if not force and t - lastScan < 0.25 then return end
+  lastScan = t
+  local names = procNames(DEFAULT_AURAS, P.auraNames)
+  for i = 1, 40 do
+    local aura = call(C_UnitAuras.GetAuraDataByIndex, "player", i, "HELPFUL")
+    if type(aura) ~= "table" or C.IsSecret(aura) then break end
+    local ok, id, name, dur, src = pcall(function() return aura.spellId, aura.name, aura.duration, aura.sourceUnit end)
+    if ok then
+      id, name, dur, src = C.SafeNumber(id), C.Safe(name), C.SafeNumber(dur), C.Safe(src)
+      local seconds = P.seconds
+      if id and names[name] and (src == nil or src == "player") and dur and dur > 0
+        and (not seconds or math.abs(dur - seconds) <= 2.5) then
+        l.auras[id], l.auraDone = name, true
+        E.ApplyLearned()
+        E.EvaluateMode()
+        if not isDefault(DEFAULT_AURAS, id) then
+          Core.Print((L["learned the %s buff (ID %d); saved."]):format(tostring(name), id))
+        end
+        return id
+      end
+    end
+  end
+end
+
+local triggerNames
+function E.TriggerNames()
+  if not triggerNames then
+    triggerNames = {}
+    for id in pairs(S.learnAfter or {}) do local n = nameOf(id); if n then triggerNames[n] = true end end
+  end
+  return triggerNames
+end
+local lastTrigger, pendingCopy -- { t, name } of your last watched cast; an unknown same-name cast seen just before it
+local COPY_WINDOW = 0.6
+local function learnCast(id, name)
+  local l = learnedBook2()
+  l.casts[id] = name
+  PROC_CASTS[id] = 0
+  if not isDefault(DEFAULT_CASTS, id) then Core.Print((L["learned the %s cast (ID %d); saved."]):format(tostring(name), id)) end
+end
+
+-- Called for every player cast before the proc check. Returns true when it just learned this ID.
+function E.AutoLearnCast(id)
+  if not (db and P.learnCast) or PROC_CASTS[id] then return false end
+  local t, name = now(), nameOf(id)
+  if P.learnCast == "name" then
+    if name and procNames(DEFAULT_CASTS, P.castNames)[name] and C.InCombat() then learnCast(id, name) return true end
+    return false
+  end
+  -- "after": a copy of one of your own watched spells (Lightning Overload)
+  if S.learnAfter and S.learnAfter[id] then
+    lastTrigger = { t = t, name = name }
+    if pendingCopy and t - pendingCopy.t <= 0.3 and pendingCopy.name == name then
+      local cand = pendingCopy; pendingCopy = nil
+      learnCast(cand.id, cand.name)
+      E.OnSpellcast("player", nil, cand.id) -- the copy that came first still counts
+    end
+    return false
+  end
+  if name and not (S.known and S.known[id]) then
+    if lastTrigger and lastTrigger.name == name and t - lastTrigger.t <= COPY_WINDOW then
+      lastTrigger = nil
+      learnCast(id, name)
+      return true
+    elseif E.TriggerNames()[name] then
+      pendingCopy = { id = id, name = name, t = t } -- the copy can arrive just before the cast that caused it
+    end
+  end
+  return false
+end
+
+function E.Relearn()
+  if not db then return end
+  db.learned = nil
+  lastTrigger, pendingCopy = nil, nil
+  E.ApplyLearned()
+  E.EvaluateMode()
+  E.AutoLearnAura(true)
+end
+
+function E.LearnedLines()
+  local l = db and db.learned
+  local a, c = {}, {}
+  if type(l) == "table" then
+    for id, n in pairs(l.auras or {}) do a[#a + 1] = ("%d (%s)"):format(id, tostring(n)) end
+    for id, n in pairs(l.casts or {}) do c[#c + 1] = ("%d (%s)"):format(id, tostring(n)) end
+  end
+  table.sort(a); table.sort(c)
+  return { "auto-learned buff: " .. (#a > 0 and table.concat(a, ", ") or "none yet") .. "; cast: " .. (#c > 0 and table.concat(c, ", ") or "none yet") }
+end
+
 -- ---------- spellcasts ----------
 function E.OnCastStart(unit, castGUID, spellID)
   if unit ~= "player" or C.IsSecret(spellID) then return end
@@ -273,6 +430,7 @@ local learnAfter -- clock time of the last "learn after" trigger cast
 function E.OnSpellcast(unit, castGUID, spellID)
   if unit ~= "player" or C.IsSecret(spellID) then return end
   if settings and settings.learn then E.LearnCast(spellID) end
+  if db and P.learnCast and not PROC_CASTS[spellID] then E.AutoLearnCast(spellID) end
   if PROC_CASTS[spellID] then
     E.castsSeen = E.castsSeen + 1
     if db and not db.castSeen then db.castSeen = true end
@@ -644,6 +802,7 @@ function E.StateLines()
     "last fight: " .. (f and ("%d gained, %d spent, %d wasted"):format(f.gained, f.spent, f.wasted) or "none"),
   }
   for _, l in ipairs(E.DetectionLines()) do out[#out + 1] = l end
+  for _, l in ipairs(E.LearnedLines()) do out[#out + 1] = l end
   if S.StateLines then for _, l in ipairs(S.StateLines(E)) do out[#out + 1] = l end end
   return out
 end
@@ -663,18 +822,23 @@ local handlers = {
   PLAYER_REGEN_DISABLED = function() E.EvaluateMode(); E.StartFight() end,
   PLAYER_REGEN_ENABLED = function()
     E.EndFight()
+    -- a buff the game hid in combat is readable again now (it usually outlasts the fight by a few seconds)
+    C_Timer.After(0.3, function() E.AutoLearnAura(true) end)
+    C_Timer.After(2, function() E.AutoLearnAura(true) end)
     if E.themeStale then E.themeStale = false; E.UpdateTheme() end
   end,
   UNIT_SPELLCAST_START = E.OnCastStart,
   UNIT_SPELLCAST_SUCCEEDED = E.OnSpellcast,
   UNIT_AURA = E.OnAura,
   PLAYER_LOGIN = function()
+    E.AutoLearnAura(true)
     E.EvaluateMode()
     E.UpdateTheme()
     if S.OnLogin then S.OnLogin(E) end
     if ns.UI then ns.UI.UpdateVisibility() end
   end,
 }
+E.ApplyLearned()
 local function talentsChanged()
   if db then db.base = nil end -- a new cast-time talent changes the normal cast time
   if C.InCombat() then E.themeStale = true else E.UpdateTheme() end
@@ -689,6 +853,7 @@ ev:SetScript("OnEvent", function(_, event, ...)
     db.session = db.session or newSession()
     _G[S.db] = db
     settings = Core.Settings(db.settings, E.DEFAULTS)
+    E.ApplyLearned()
     if ns.UI then Core.SafeCall("build", ns.UI.Build, db, settings) end
     return
   end

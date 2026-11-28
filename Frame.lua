@@ -333,7 +333,7 @@ local function help()
   Core.Print(c .. " sound every|spend|record|off  |  soundfile theme|" .. table.concat(files, "|"))
   Core.Print(c .. " fade | compact | clickthrough | menu")
   Core.Print(c .. " learn | learn show | learn clear  (" .. L["records spell IDs, buffs and meter lines for the in-game check"] .. ")")
-  Core.Print(c .. " meter | theme | debug | report")
+  Core.Print(c .. " meter | theme | debug | report | relearn  (" .. L["forget the auto-learned spell IDs"] .. ")")
 end
 
 local function handle(msg)
@@ -374,6 +374,8 @@ local function handle(msg)
       Core.ShowText(S.id .. "Learn", S.title .. " - " .. L["learn mode"], table.concat(E.LearnLines(), "\n"))
     elseif a == "clear" then db.learn = nil; Core.Print(L["learn mode records cleared."])
     else settings.learn = not settings.learn; Core.Print(L["learn mode:"] .. " " .. onOff(settings.learn)) end
+  elseif cmd == "relearn" then
+    E.Relearn(); Core.Print(L["forgot the learned spell IDs; they are detected again on the next proc."])
   elseif cmd == "theme" then
     local th = E.UpdateTheme()
     Core.Print(L["theme"] .. ": " .. tostring(th.tree or L["class default"]))

@@ -3,7 +3,7 @@
 -- for mock_wow; these are listed there too).
 local X = {}
 function X.install(M)
-  M.castTimes, M.costs, M.items, M.itemInfo = {}, {}, {}, {}
+  M.castTimes, M.costs, M.items, M.itemInfo, M.spellNames = {}, {}, {}, {}, {}
   C_Spell.GetSpellInfo = function(id) return { spellID = id, name = "Spell " .. id, castTime = M.castTimes[id] or 0 } end
   C_Spell.GetSpellPowerCost = function(id) local c = M.costs[id]; if c == nil then return {} end; return { { type = 0, cost = c } } end
   C_UnitAuras.GetAuraDataByIndex = function(_, i)
@@ -17,7 +17,8 @@ function X.install(M)
   M.hidden = function() C_Secrets = { HasSecretRestrictions = function() return true end, GetSpellAuraSecrecy = function() return 2 end } end
   -- put a proc buff on the player and tell the addon
   M.buff = function(id, stacks, seconds)
-    M.auras[id] = { spellId = id, applications = stacks or 1, expirationTime = M.clock + (seconds or 15) }
+    M.auras[id] = { spellId = id, applications = stacks or 1, expirationTime = M.clock + (seconds or 15), duration = seconds or 15,
+      name = M.spellNames and M.spellNames[id], sourceUnit = "player" }
     M.fire("UNIT_AURA", "player", {})
   end
   M.unbuff = function(id) M.auras[id] = nil; M.fire("UNIT_AURA", "player", {}) end

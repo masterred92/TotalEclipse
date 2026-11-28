@@ -8,4 +8,5 @@
 - Starfire, Wrath and Moonfire share and Starfire average after every fight.
 - Best Starfire average of the session, with its own sound.
 - Detection picks itself at login and every pull: the Eclipse buff when the game lets addons read it, else the proc's own cast event or the Starfire's cast time or cost; `/eclipse debug` shows which one is in use.
+- Auto-learn: on the first proc the addon matches the real buff or cast by name and behaviour, saves its spell ID and uses it from then on; the built-in IDs stay as fallbacks. `/eclipse relearn` forgets what it learned.
 - Fight and session counts, idle fade, compact mode, click-through, right-click menu and learn mode.
