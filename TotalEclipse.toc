@@ -8,6 +8,7 @@
 ## IconTexture: Interface\AddOns\TotalEclipse\media\icon
 ## X-Category: Combat
 ## X-Website: https://github.com/masterred92/TotalEclipse
+## X-Curse-Project-ID: 1837934
 
 Libs\KennyShared\Compat.lua
 Libs\KennyShared\Core.lua
