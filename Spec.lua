@@ -40,12 +40,13 @@ for _, id in ipairs(S.WRATH) do WR[id] = true end
 local function isStar(E, id) return SF[id] or E.Like(id, 2912) end
 local function isWrath(E, id) return WR[id] or E.Like(id, 5176) end
 local pending = {}
-local FAST_MS = 100 -- a Starfire at least this much shorter than normal was on a charge (rank 1 is 170 ms)
+local FAST_MS = 150 -- a Starfire at least this much shorter than normal was on a charge (rank 1 is 170 ms; 150 ms leaves a little room when haste cannot be read)
 
 function S.OnCastStart(E, spellID, guid)
   if not isStar(E, spellID) then return end
   local ct = E.CastTime(spellID)
-  local base = E.NoteBase("starfire", ct)
+  E.NoteBase("starfire", ct)
+  local base = E.ExpectedBase("starfire")
   if E.mode == "aura" then pending[guid or "?"] = E.proc.up
   elseif ct and base then pending[guid or "?"] = ct <= base - FAST_MS end
 end
@@ -63,6 +64,8 @@ function S.OnCast(E, spellID, guid)
   if fast == nil then return end
   if fast then E.Bump("fast"); E.Spend(1) else E.Bump("slow") end
 end
+
+function S.OnCastCancel(_, guid) pending[guid or "?"] = nil end
 
 function S.OnLogin(E) E.NoteBase("starfire", E.CastTime(2912)) end
 

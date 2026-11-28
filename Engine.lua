@@ -132,6 +132,7 @@ function E.EvaluateMode()
   elseif db and db.castSeen then E.mode = "cast"
   elseif S.speedMode then E.mode = S.speedMode -- "speed" (spender cast time) or "cost" (spender costs nothing)
   else E.mode = "none" end
+  if E.SyncCostEvents then E.SyncCostEvents() end
   return E.mode
 end
 
@@ -258,13 +259,33 @@ end
 
 -- Normal cast time of a spender, learned from what the client reports (the longest seen wins, so a proc or a haste
 -- buff never makes the normal cast look short). Cleared when talents change.
+function E.SpellHaste()
+  -- UnitSpellHaste returns a percent (PaperDoll formats it as "%.1f%%"). Secret when unit stats are restricted.
+  if not UnitSpellHaste then return nil end
+  return C.SafeNumber(call(UnitSpellHaste, "player"))
+end
+
 function E.NoteBase(key, ct)
   if not db then return nil end
   db.base = type(db.base) == "table" and db.base or {}
-  if ct and ct > 0 and (not db.base[key] or ct > db.base[key]) then db.base[key] = ct end
+  db.baseHaste = type(db.baseHaste) == "table" and db.baseHaste or {}
+  if ct and ct > 0 and (not db.base[key] or ct > db.base[key]) then
+    db.base[key] = ct
+    db.baseHaste[key] = E.SpellHaste()
+  end
   return db.base[key]
 end
 function E.Base(key) return db and type(db.base) == "table" and db.base[key] or nil end
+-- The learned normal cast time, scaled by the change in spell haste since it was stored. nil if no baseline yet.
+-- Returns the raw baseline when haste can't be read (it is often hidden in combat).
+function E.ExpectedBase(key)
+  local base = E.Base(key)
+  if not base then return nil end
+  local hasteNow = E.SpellHaste()
+  local thenH = db and type(db.baseHaste) == "table" and db.baseHaste[key]
+  if hasteNow == nil or thenH == nil then return base end
+  return base * (1 + thenH / 100) / (1 + hasteNow / 100)
+end
 
 -- ---------- auto-learn ----------
 -- The first time the proc really happens the addon finds its true spell ID by name plus behaviour and saves it in
@@ -553,6 +574,8 @@ local idSets = {}
 local function inGroup(g, id)
   idSets[g.key] = idSets[g.key] or E.Set(g.ids)
   if idSets[g.key][id] then return true end
+  -- IDs learned at runtime (Overload copies, extra swings) belong on the main proc line, not a same-name spender line
+  if S.meter and g.key == S.meter.main and PROC_CASTS[id] then return true end
   if g.byName == false then return false end
   local n = spellName(id)
   return n ~= "?" and groupNames(g)[n] == true
@@ -814,9 +837,18 @@ ev:RegisterEvent("PLAYER_REGEN_DISABLED")
 ev:RegisterEvent("PLAYER_REGEN_ENABLED")
 ev:RegisterUnitEvent("UNIT_SPELLCAST_START", "player")
 ev:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
+ev:RegisterUnitEvent("UNIT_SPELLCAST_STOP", "player")
+ev:RegisterUnitEvent("UNIT_SPELLCAST_FAILED", "player")
+ev:RegisterUnitEvent("UNIT_SPELLCAST_INTERRUPTED", "player")
 ev:RegisterUnitEvent("UNIT_AURA", "player")
 for _, e in ipairs({ "PLAYER_LOGIN", "TRAIT_CONFIG_UPDATED", "ACTIVE_TALENT_GROUP_CHANGED", "PLAYER_TALENT_UPDATE" }) do ev:RegisterEvent(e) end
 for _, e in ipairs(S.events or {}) do ev:RegisterEvent(e) end
+-- S.costEvents (e.g. SPELL_UPDATE_USABLE) are registered only while the detection mode is "cost"
+function E.SyncCostEvents()
+  for _, e in ipairs(S.costEvents or {}) do
+    if E.mode == "cost" then ev:RegisterEvent(e) else ev:UnregisterEvent(e) end
+  end
+end
 
 local handlers = {
   PLAYER_REGEN_DISABLED = function() E.EvaluateMode(); E.StartFight() end,
@@ -826,9 +858,18 @@ local handlers = {
     C_Timer.After(0.3, function() E.AutoLearnAura(true) end)
     C_Timer.After(2, function() E.AutoLearnAura(true) end)
     if E.themeStale then E.themeStale = false; E.UpdateTheme() end
+    if E.baseStale then E.baseStale = false; if S.OnLogin then S.OnLogin(E) end end
   end,
   UNIT_SPELLCAST_START = E.OnCastStart,
   UNIT_SPELLCAST_SUCCEEDED = E.OnSpellcast,
+  UNIT_SPELLCAST_FAILED = function(unit, guid) if S.OnCastCancel and unit == "player" then S.OnCastCancel(E, C.Safe(guid)) end end,
+  UNIT_SPELLCAST_INTERRUPTED = function(unit, guid) if S.OnCastCancel and unit == "player" then S.OnCastCancel(E, C.Safe(guid)) end end,
+  -- STOP also fires after a finished cast, just before or after SUCCEEDED; wait so the spender can read pending first
+  UNIT_SPELLCAST_STOP = function(unit, guid)
+    if unit ~= "player" or not S.OnCastCancel then return end
+    local g = C.Safe(guid)
+    C_Timer.After(0.3, function() S.OnCastCancel(E, g) end)
+  end,
   UNIT_AURA = E.OnAura,
   PLAYER_LOGIN = function()
     E.AutoLearnAura(true)
@@ -840,11 +881,17 @@ local handlers = {
 }
 E.ApplyLearned()
 local function talentsChanged()
-  if db then db.base = nil end -- a new cast-time talent changes the normal cast time
-  if C.InCombat() then E.themeStale = true else E.UpdateTheme() end
+  if db then db.base, db.baseHaste = nil, nil end -- a new cast-time talent changes the normal cast time
+  if C.InCombat() then
+    E.themeStale, E.baseStale = true, true
+  else
+    E.UpdateTheme()
+    if S.OnLogin then S.OnLogin(E) end -- re-seed the normal cast time now that the baseline was cleared
+  end
 end
 handlers.TRAIT_CONFIG_UPDATED, handlers.ACTIVE_TALENT_GROUP_CHANGED, handlers.PLAYER_TALENT_UPDATE = talentsChanged, talentsChanged, talentsChanged
 for _, e in ipairs(S.events or {}) do handlers[e] = function(...) if S.OnEvent then S.OnEvent(E, e, ...) end end end
+for _, e in ipairs(S.costEvents or {}) do handlers[e] = function(...) if S.OnEvent then S.OnEvent(E, e, ...) end end end
 
 ev:SetScript("OnEvent", function(_, event, ...)
   if event == "ADDON_LOADED" then
@@ -857,6 +904,9 @@ ev:SetScript("OnEvent", function(_, event, ...)
     if ns.UI then Core.SafeCall("build", ns.UI.Build, db, settings) end
     return
   end
+  -- Other classes must not write fights, meter totals, learned IDs or sounds into the account-wide saved variables.
+  local class = E.ClassFile()
+  if class and class ~= S.class then ev:UnregisterAllEvents(); return end
   local h = handlers[event]
   if h and db then Core.SafeCall(event, h, ...) end
 end)
@@ -867,7 +917,7 @@ Core.Setup({ cmd = ns.SLASH[1],
   optional = { "C_UnitAuras.GetPlayerAuraBySpellID", "C_UnitAuras.GetAuraDataByIndex", "C_Secrets.HasSecretRestrictions",
     "C_Secrets.GetSpellAuraSecrecy", "C_Secrets.ShouldAurasBeSecret", "C_DamageMeter.IsDamageMeterAvailable",
     "C_Spell.GetSpellInfo", "C_Spell.GetSpellName", "AbbreviateNumbers", "C_ClassTalents.GetActiveConfigID",
-    "C_Traits.GetGroupDisplayInfoByTreeID", "C_Traits.GetGroupCurrencyInfo" },
+    "C_Traits.GetGroupDisplayInfoByTreeID", "C_Traits.GetGroupCurrencyInfo", "UnitSpellHaste" },
   db = function() return db end,
   firstRun = { (L["%s ready. Drag the box to move it; type %s for options."]):format(S.title, ns.SLASH[1]) },
   debugLines = function() return E.StateLines() end })

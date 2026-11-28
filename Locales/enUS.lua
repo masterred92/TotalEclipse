@@ -19,6 +19,7 @@ ns.Core.AddLocale("enUS", {
   ["FAST STARFIRE!"] = true,
   ["Fight"] = true,
   ["Idle fade out of combat"] = true,
+  ["LOST"] = true,
   ["Learn mode"] = true,
   ["Learn mode has nothing recorded yet."] = true,
   ["Locked"] = true,

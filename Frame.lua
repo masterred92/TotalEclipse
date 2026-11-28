@@ -70,8 +70,9 @@ function UI.ApplyLayout()
   UI.UpdateLock()
 end
 
+local function inFight() return C.InCombat() or (E.fight and E.fight.inCombat) end
 function UI.TargetAlpha()
-  if not settings.fade or C.InCombat() or hovering or preview or E.proc.up then return 1 end
+  if not settings.fade or inFight() or hovering or preview or E.proc.up then return 1 end
   return FADE_ALPHA
 end
 function UI.UpdateAlpha() if frame then frame:SetAlpha(UI.TargetAlpha()) end end
@@ -235,7 +236,8 @@ function UI.OnSpent()
 end
 function UI.OnWaste(kind, n)
   local word = kind == "capped" and L["capped"] or (kind == "overwritten" and L["overwritten"] or L["expired"])
-  flash = { text = ("%s  -%d %s"):format(S.text.wasted, n, word), untilT = clock() + FLASH_SECONDS, waste = true }
+  local title = (settings.compact and (S.text.wastedShort or L["LOST"])) or S.text.wasted
+  flash = { text = ("%s  -%d %s"):format(title, n, word), untilT = clock() + FLASH_SECONDS, waste = true }
   UI.RenderLive()
 end
 function UI.OnCombat()
@@ -268,7 +270,7 @@ end
 
 function UI.MeterLine()
   local f = E.lastFight
-  if C.InCombat() then return label(S.meter.mainName) .. L["share after combat"] end
+  if inFight() then return label(S.meter.mainName) .. L["share after combat"] end
   if not f then return label(S.meter.mainName) .. L["No fights yet."] end
   if not f.groups[S.meter.main] then
     if next(f.totals) == nil then return label(S.meter.mainName) .. L["no readable meter data"] end
@@ -293,12 +295,13 @@ end
 
 function UI.RenderShareBar()
   local f = E.lastFight
-  local v = (not C.InCombat() and f and f.shares[S.meter.main]) or 0
+  local v = (not inFight() and f and f.shares[S.meter.main]) or 0
   frame.bar:SetValue(v)
 end
 
 function UI.CountText()
   local f = E.fight.inCombat and E.fight or (E.lastFight or E.fight)
+  if S.CountText then return S.CountText(E, f) end
   return ("%d/%d"):format(f.spent or 0, f.gained or 0)
 end
 
