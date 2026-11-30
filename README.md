@@ -1,5 +1,19 @@
 # Total Eclipse
 
+[![MasterRed](https://img.shields.io/badge/MasterRed-Play%20smarter%20%7C%20Know%20more-DB353A?labelColor=141416)](https://github.com/masterred92) ![WoW: Forever](https://img.shields.io/badge/WoW%3A%20Forever-Interface%2016001-C8A165?labelColor=141416) ![Independent developer](https://img.shields.io/badge/Independent-Developer-E7E7EA?labelColor=141416)
+
+**Track Eclipse charges and fast Starfires.**
+
+[Download on CurseForge](https://www.curseforge.com/wow/addons/total-eclipse) · [Explore MasterRed addons](https://github.com/masterred92)
+
+## Quick start
+
+1. Install the WoW: Forever version from CurseForge.
+2. Enable the addon at character selection and enter the game on the appropriate class.
+3. Type `/eclipse test` to preview the alert; see the slash commands below for configuration.
+
+## Overview
+
 Eclipse counter for Balance Druids: flashes ECLIPSE! with your charges, counts fast Starfires, charges lost to the cap or the clock, then Starfire's share and average from the game's own damage meter.
 
 Made for **WoW: Forever** (client 1.60.1, Interface 16001). It only shows for a Druid; the colours and alert sound follow the talent tree you have the most points in.
@@ -40,3 +54,11 @@ Damage and healing numbers are never guessed: in combat the game keeps them secr
 
 ## License
 MIT, see [LICENSE](LICENSE).
+
+## More from MasterRed
+
+- [Heat Check](https://github.com/masterred92/HeatCheck)
+- [Overload Bearing](https://github.com/masterred92/OverloadBearing)
+- [Complete addon collection](https://github.com/masterred92)
+
+Independent project; not affiliated with Blizzard Entertainment.
