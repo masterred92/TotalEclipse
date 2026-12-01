@@ -651,6 +651,7 @@ local function active(f)
 end
 
 function E.FinishFight(f, reads)
+  if f.done then return E.lastFight end
   f.done = true
   reads = reads or {}
   local res = { duration = f.duration or 0, totals = {}, groups = {}, shares = {}, byType = f.byType }
@@ -670,6 +671,14 @@ function E.FinishFight(f, reads)
   if res.groups[main] and count > 0 then res.avg = res.groups[main] / count end
   E.lastFight = res
   if db and (active(f) or (mainRead and mainRead.total > 0)) then
+    db.history = type(db.history) == "table" and db.history or {}
+    local entry = { at = C.Now(), duration = res.duration, mode = E.mode, counters = {}, totals = {}, groups = {} }
+    for _, k in ipairs(E.BASE) do entry.counters[k] = res[k] end
+    for _, k in ipairs(S.counters or {}) do entry.counters[k] = res[k] end
+    for k, v in pairs(res.totals) do entry.totals[k] = v end
+    for k, v in pairs(res.groups) do entry.groups[k] = v end
+    db.history[#db.history + 1] = entry
+    while #db.history > 100 do table.remove(db.history, 1) end
     local s = db.session
     s.fights = s.fights + 1
     for k, total in pairs(res.totals) do s.totals[k] = (s.totals[k] or 0) + total end
@@ -688,6 +697,19 @@ function E.FinishFight(f, reads)
   if S.OnFightEnd then S.OnFightEnd(E, f, res) end
   if ns.UI then ns.UI.Refresh() end
   return res
+end
+
+function E.HistoryLines()
+  local lines, history = {}, db and db.history or {}
+  for i = #history, math.max(1, #history - 19), -1 do
+    local h = history[i]
+    local counts = h.counters
+    lines[#lines + 1] = ("%s | %ds | %s | observed gains %d, spent %d, wasted %d | main meter %s"):format(
+      date("%d %b %H:%M", h.at), math.floor(h.duration), h.mode or "unknown", counts.gained or 0,
+      counts.spent or 0, counts.wasted or 0, E.Short(h.groups[S.meter.main]))
+  end
+  if #lines == 0 then lines[1] = "No recorded fights yet." end
+  return lines
 end
 
 function E.ResetSession()

@@ -411,6 +411,9 @@ local function handle(msg)
         end
       end
     end
+  elseif cmd == "history" then
+    Core.Print("Recent fights: observed counts only; unavailable meter values are unknown.")
+    for _, line in ipairs(E.HistoryLines()) do Core.Print(line) end
   elseif cmd == "debug" then Core.PrintDebug()
   elseif cmd == "report" then Core.ShowReport(E.StateLines())
   else help() end

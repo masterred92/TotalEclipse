@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.1.0
+- Adds a `history` subcommand to the existing slash command: recent observed proc counts and readable meter values, retaining up to 100 fights across session resets. Unknown values remain unknown; duplicate finishes are ignored.
+
 ## 1.0.0
 - First release: Eclipse charge counter for Balance Druids on WoW: Forever.
 - ECLIPSE! flash with your charges and the seconds left.
