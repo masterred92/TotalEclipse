@@ -30,7 +30,7 @@ function X.install(M)
   M.combatStart = function() M.combat = true; M.fire("PLAYER_REGEN_DISABLED") end
   M.combatEnd = function(rows, total)
     M.meter = { total = total or 0, rows = rows or {} }
-    M.combat = false; M.fire("PLAYER_REGEN_ENABLED"); M.advance(1)
+    M.combat = false; M.meterID = (M.meterID or 7) + 1; M.fire("DAMAGE_METER_COMBAT_SESSION_UPDATED", 0, M.meterID); M.fire("PLAYER_REGEN_ENABLED"); M.advance(1)
   end
 end
 return X

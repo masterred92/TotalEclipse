@@ -1,3 +1,7 @@
+## 1.1.1
+
+- Preserve observed fight history across rapid pulls and resets. Bind damage-meter reads to a single observed session and leave ambiguous readings unavailable.
+
 # Changelog
 
 ## 1.1.0
