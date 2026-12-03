@@ -55,6 +55,7 @@ local function newSession()
   local s = newCounts()
   s.fights, s.measured, s.bestAvg, s.since = 0, 0, 0, C.Now()
   s.totals, s.groups, s.byType = {}, {}, {}
+  s.avgAmount, s.avgCount = 0, 0
   return s
 end
 E.NewSession = newSession
@@ -535,29 +536,39 @@ function E.MeterAvailable()
   return avail == true, why
 end
 
+local function sessionIDs()
+  local api = C_DamageMeter and C_DamageMeter.GetAvailableCombatSessions
+  if not api then return nil end
+  local ok, sessions = pcall(api)
+  if not ok or type(sessions) ~= "table" or C.IsSecret(sessions) then return nil end
+  local ids = {}
+  for _, entry in ipairs(sessions) do
+    local id = C.SafeNumber(entry.sessionID)
+    if not id then return nil end
+    ids[id] = true
+  end
+  return ids
+end
+
+local function observeSession(_, sessionID)
+  local f = E.fight
+  local id = C.SafeNumber(sessionID)
+  if not f or f.done or not (f.inCombat or f.ended) or not f.previousIDs or not id or f.previousIDs[id] then return end
+  if f.meterID and f.meterID ~= id then f.ambiguous = true; f.reads = {} end
+  f.meterID = id
+end
+
 function E.MeterSource(kind)
   if not C_DamageMeter then return nil end
   local guid, mtype = playerGUID(), meterType(kind)
-  if C_DamageMeter.GetAvailableCombatSessions and C_DamageMeter.GetCombatSessionSourceFromID then
-    local ok, list = pcall(C_DamageMeter.GetAvailableCombatSessions)
-    local newest
-    if ok and type(list) == "table" then
-      for _, s in ipairs(list) do
-        local id = C.SafeNumber(s.sessionID)
-        if id and (not newest or id > newest) then newest = id end
-      end
-    end
-    if newest then
-      local ok2, src = pcall(C_DamageMeter.GetCombatSessionSourceFromID, newest, mtype, guid)
-      if ok2 and type(src) == "table" then return src end
-    end
+  local f = E.fight
+  local ids = f and f.meterID and not f.ambiguous and sessionIDs()
+  if not ids or not ids[f.meterID] or not C_DamageMeter.GetCombatSessionSourceFromID then return nil end
+  for id in pairs(ids) do
+    if id ~= f.meterID and not f.previousIDs[id] then return nil end
   end
-  if C_DamageMeter.GetCombatSessionSourceFromType then
-    local cur = Enum and Enum.DamageMeterSessionType and Enum.DamageMeterSessionType.Current or 1
-    local ok, src = pcall(C_DamageMeter.GetCombatSessionSourceFromType, cur, mtype, guid)
-    if ok and type(src) == "table" then return src end
-  end
-  return nil
+  local ok, src = pcall(C_DamageMeter.GetCombatSessionSourceFromID, f.meterID, mtype, guid)
+  if ok and type(src) == "table" and not C.IsSecret(src) then return src end
 end
 
 -- Meter groups match a spell by ID, or by the client's own name for the group's first IDs (covers ranks and copies
@@ -617,8 +628,16 @@ end
 E.Kinds = kinds
 
 -- ---------- fights ----------
+local function finishPending()
+  local f = E.fight
+  if f.ended and not f.done then E.FinishFight(f, f.reads) end
+end
+
 function E.StartFight()
+  -- A new pull cannot safely supply meter data for the older fight.
+  finishPending()
   E.fight = newFight()
+  E.fight.previousIDs = sessionIDs()
   E.fight.inCombat = true
   if S.OnFightStart then S.OnFightStart(E) end
   if ns.UI then ns.UI.OnCombat(true) end
@@ -626,6 +645,8 @@ end
 
 function E.EndFight()
   local f = E.fight
+  if f.ended or f.done then return end
+  f.ended, f.mode, f.reads = true, E.mode, {}
   f.inCombat = false
   f.duration = math.max(0, now() - f.start)
   if ns.UI then ns.UI.OnCombat(false) end
@@ -633,9 +654,10 @@ function E.EndFight()
   local function attempt()
     tries = tries + 1
     if E.fight ~= f or f.done then return end
-    local reads, ok = {}, true
+    if C.InCombat() then E.FinishFight(f, f.reads) return end
+    local reads, ok = f.reads, true
     for _, k in ipairs(kinds()) do
-      reads[k] = E.ReadMeter(k)
+      if not reads[k] then reads[k] = E.ReadMeter(k) end
       if not reads[k] then ok = false end
     end
     if ok or tries >= 4 then E.FinishFight(f, reads) return end
@@ -653,6 +675,7 @@ end
 function E.FinishFight(f, reads)
   if f.done then return E.lastFight end
   f.done = true
+  if S.OnFightClosing then S.OnFightClosing(E, f) end
   reads = reads or {}
   local res = { duration = f.duration or 0, totals = {}, groups = {}, shares = {}, byType = f.byType }
   for _, k in ipairs(E.BASE) do res[k] = f[k] end
@@ -672,7 +695,7 @@ function E.FinishFight(f, reads)
   E.lastFight = res
   if db and (active(f) or (mainRead and mainRead.total > 0)) then
     db.history = type(db.history) == "table" and db.history or {}
-    local entry = { at = C.Now(), duration = res.duration, mode = E.mode, counters = {}, totals = {}, groups = {} }
+    local entry = { at = C.Now(), duration = res.duration, mode = f.mode or E.mode, counters = {}, totals = {}, groups = {} }
     for _, k in ipairs(E.BASE) do entry.counters[k] = res[k] end
     for _, k in ipairs(S.counters or {}) do entry.counters[k] = res[k] end
     for k, v in pairs(res.totals) do entry.totals[k] = v end
@@ -686,6 +709,9 @@ function E.FinishFight(f, reads)
     if count > 0 and mainRead then db.meterSplits = res.groups[main] ~= nil end
     if res.avg then
       s.measured = s.measured + count
+      -- Keep prior totals intact; legacy sessions cannot reconstruct paired samples.
+      s.avgCount = (s.avgCount or 0) + count
+      s.avgAmount = (s.avgAmount or 0) + res.groups[main]
       if res.avg > s.bestAvg and count >= 2 then
         local beaten = s.bestAvg > 0
         s.bestAvg = res.avg
@@ -714,6 +740,7 @@ end
 
 function E.ResetSession()
   if not db then return end
+  finishPending()
   db.session = newSession()
   E.lastFight = nil
   if ns.UI then ns.UI.Refresh() end
@@ -729,8 +756,7 @@ function E.SessionStats()
     local total = s.totals[g.type or S.meter.type]
     if total and total > 0 and s.groups[g.key] then out.shares[g.key] = s.groups[g.key] / total end
   end
-  local main = S.meter.main
-  if s.measured > 0 and s.groups[main] then out.avg = s.groups[main] / s.measured end
+  if s.avgCount and s.avgCount > 0 and s.avgAmount then out.avg = s.avgAmount / s.avgCount end
   return out
 end
 
@@ -855,6 +881,8 @@ end
 -- ---------- events ----------
 local ev = CreateFrame("Frame")
 ev:RegisterEvent("ADDON_LOADED")
+ev:RegisterEvent("DAMAGE_METER_COMBAT_SESSION_UPDATED")
+ev:RegisterEvent("DAMAGE_METER_RESET")
 ev:RegisterEvent("PLAYER_REGEN_DISABLED")
 ev:RegisterEvent("PLAYER_REGEN_ENABLED")
 ev:RegisterUnitEvent("UNIT_SPELLCAST_START", "player")
@@ -873,6 +901,8 @@ function E.SyncCostEvents()
 end
 
 local handlers = {
+  DAMAGE_METER_COMBAT_SESSION_UPDATED = observeSession,
+  DAMAGE_METER_RESET = function() if E.fight then E.fight.ambiguous = true; E.fight.reads = {} end end,
   PLAYER_REGEN_DISABLED = function() E.EvaluateMode(); E.StartFight() end,
   PLAYER_REGEN_ENABLED = function()
     E.EndFight()
