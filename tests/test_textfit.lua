@@ -86,6 +86,40 @@ frame:SetSize(190, 176)
 longest()
 for i, l in ipairs(frame.lines) do check(l.size >= 8, ADDON .. ": line " .. i .. " never below the 80% floor at 190 wide") end
 
+-- No font churn: re-rendering unchanged text (the 0.2 s live tick) calls SetFont zero times, even while shrunk.
+local sets = 0
+for _, l in ipairs(frame.lines) do
+  local set = l.SetFont
+  l.SetFont = function(self, ...) sets = sets + 1; return set(self, ...) end
+end
+longest()
+sets = 0
+longest(); longest()
+check(sets == 0, ADDON .. ": unchanged lines do not call SetFont again, called " .. sets)
+-- An over-long multibyte line at the narrowest box stops at the 80% floor and never errors.
+local ml = frame.lines[1]
+UI.FitText(ml, ("Überschallgeschwindigkeit é ü ß "):rep(6), 174, 0.8)
+check(ml.size == 8, ADDON .. ": over-long multibyte text stops at the 80% floor, is " .. ml.size)
+UI.FitText(ml, "", 174, 0.8)
+check(ml.size == 10, ADDON .. ": empty text is back at full size")
+
+-- SwingState S6: the "By weapon" line with two long weapon names and 4-5 digit counts fits at 280 wide.
+if ADDON == "SwingState" then
+  frame:SetSize(280, 176)
+  for _, counts in ipairs({ { 1234, 1233 }, { 12345, 12344 } }) do
+    E.ResetSession()
+    E.BumpType("Two-Handed Sword", counts[1]); E.BumpType("One-Handed Sword", counts[2])
+    local bw, btxt = longest()
+    local found
+    for _, l in ipairs(frame.lines) do
+      if (l.text_ or ""):find("Two-Handed Sword " .. counts[1], 1, true) then found = l end
+    end
+    check(found ~= nil, ADDON .. ": By weapon line shows both weapons (" .. counts[1] .. ")")
+    check(found and found:GetStringWidth() <= 264 and found.size >= 8 and bw <= 264,
+      ADDON .. ": By weapon line fits 264 px, worst " .. ("%.0f"):format(bw) .. " px: " .. tostring(btxt))
+  end
+end
+
 -- Hosts that cannot measure text keep the plain text.
 local plain = M.frameObj()
 UI.FitText(plain, "Session: 1 stacks", 100)

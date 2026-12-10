@@ -30,22 +30,33 @@ end
 -- plain frame are safe in combat. Hosts that cannot measure text (no GetFont/GetStringWidth numbers) keep the old behaviour.
 local FIT_FLOOR, HEAD_FLOOR = 0.8, 0.75
 local fitBase = setmetatable({}, { __mode = "k" })
+local fitLast = setmetatable({}, { __mode = "k" }) -- last { text, avail, floor, size } per FontString
 local function fitText(f, text, avail, floor)
-  f:SetText(text)
   local path, size, flags = f:GetFont()
+  local last = fitLast[f]
+  -- The live box re-renders every 0.2 s: same text, same room and the size we set last time means nothing to do.
+  if last and last[1] == text and last[2] == avail and last[3] == floor and last[4] == size then return end
+  f:SetText(text)
   if not (path and tonumber(size)) then return end
   fitBase[f] = fitBase[f] or size
   local base = fitBase[f]
-  if size ~= base then f:SetFont(path, base, flags) end
+  local min, s = base * floor, base
   local w = f:GetStringWidth()
-  if type(w) ~= "number" or type(avail) ~= "number" or avail <= 0 or w <= avail then return end
-  local min = base * floor
-  local s = math.max(min, math.floor(base * avail / w * 2) / 2)
-  f:SetFont(path, s, flags)
-  while s > min and f:GetStringWidth() > avail do
-    s = math.max(min, s - 0.5)
-    f:SetFont(path, s, flags)
+  if type(w) == "number" and type(avail) == "number" and avail > 0 and size > 0 then
+    local need = w * base / size -- width at the normal size; text width scales with the font size
+    if need > avail then s = math.max(min, math.floor(base * avail / need * 2) / 2) end
   end
+  -- SetFont only when the size really changes, then step down while the client still measures it too wide.
+  if s ~= size then f:SetFont(path, s, flags) end
+  if s ~= base then
+    while s > min and f:GetStringWidth() > avail do
+      s = math.max(min, s - 0.5)
+      f:SetFont(path, s, flags)
+    end
+  end
+  last = last or {}
+  last[1], last[2], last[3], last[4] = text, avail, floor, s
+  fitLast[f] = last
 end
 function UI.FitText(f, text, avail, floor) return fitText(f, text, avail, floor or FIT_FLOOR) end
 local function label(text) return GOLD .. text .. ":|r " end

@@ -2,7 +2,7 @@
 ## Title: Total Eclipse
 ## Notes: Eclipse counter for Balance Druids: flashes ECLIPSE! with your charges, counts fast Starfires, charges lost to the cap or the clock, then Starfire's share and average from the game's own damage meter. The box icon is original art made for this addon by Kenny's team. Blizzard sounds.
 ## Author: Kenny
-## Version: 1.1.1
+## Version: 1.1.2
 ## SavedVariables: KennyTotalEclipseDB
 ## X-License: MIT
 ## IconTexture: Interface\AddOns\TotalEclipse\media\icon

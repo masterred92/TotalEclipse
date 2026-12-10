@@ -1,3 +1,7 @@
+## 1.1.2
+- The box no longer resets its fonts on every 0.2 s update; a line's text size only changes when its text or the box width changes.
+- KennyShared 2.0.1: settings load safely after going back to an older version of the addon; saved data from a newer version no longer causes a Lua error on login.
+
 ## 1.1.1
 
 - Preserve observed fight history across rapid pulls and resets. Bind damage-meter reads to a single observed session and leave ambiguous readings unavailable.
