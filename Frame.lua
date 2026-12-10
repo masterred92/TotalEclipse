@@ -25,6 +25,29 @@ local function fs(parent, font)
   f:SetJustifyH("LEFT")
   return f
 end
+-- N5 text fit: a line that is wider than its box shrinks its font (never below FIT_FLOOR of its normal size) so the
+-- figures at the end stay visible; anything still too wide ends in "..." as before. Font and text changes on this
+-- plain frame are safe in combat. Hosts that cannot measure text (no GetFont/GetStringWidth numbers) keep the old behaviour.
+local FIT_FLOOR, HEAD_FLOOR = 0.8, 0.75
+local fitBase = setmetatable({}, { __mode = "k" })
+local function fitText(f, text, avail, floor)
+  f:SetText(text)
+  local path, size, flags = f:GetFont()
+  if not (path and tonumber(size)) then return end
+  fitBase[f] = fitBase[f] or size
+  local base = fitBase[f]
+  if size ~= base then f:SetFont(path, base, flags) end
+  local w = f:GetStringWidth()
+  if type(w) ~= "number" or type(avail) ~= "number" or avail <= 0 or w <= avail then return end
+  local min = base * floor
+  local s = math.max(min, math.floor(base * avail / w * 2) / 2)
+  f:SetFont(path, s, flags)
+  while s > min and f:GetStringWidth() > avail do
+    s = math.max(min, s - 0.5)
+    f:SetFont(path, s, flags)
+  end
+end
+function UI.FitText(f, text, avail, floor) return fitText(f, text, avail, floor or FIT_FLOOR) end
 local function label(text) return GOLD .. text .. ":|r " end
 local function clock() return C.Clock() end
 
@@ -175,6 +198,7 @@ function UI.Build(database, s)
     settings.height = math.floor(frame:GetHeight() + 0.5)
   end)
   frame.grip = grip
+  frame:SetScript("OnSizeChanged", function() UI.Refresh() end)
   frame:SetScript("OnUpdate", function(_, elapsed) UI.Tick(elapsed) end)
   UI.Place()
   UI.ApplyLayout()
@@ -317,7 +341,9 @@ end
 
 function UI.RenderLive()
   if not frame then return end
-  frame.head:SetText(UI.Headline())
+  local compact = settings.compact == true
+  local hw = compact and tonumber(frame.head:GetWidth()) or 0
+  fitText(frame.head, UI.Headline(), hw > 0 and hw or ((tonumber(frame:GetWidth()) or 0) - 16), HEAD_FLOOR)
   frame.count:SetText(UI.CountText())
   UI.ColorHead()
 end
@@ -325,7 +351,8 @@ end
 function UI.Refresh()
   if not frame then return end
   local lines = UI.Lines()
-  for i, l in ipairs(frame.lines) do l:SetText(lines[i] or "") end
+  local avail = (tonumber(frame:GetWidth()) or 0) - 16
+  for i, l in ipairs(frame.lines) do fitText(l, lines[i] or "", avail, FIT_FLOOR) end
   UI.RenderShareBar()
   UI.RenderLive()
 end
