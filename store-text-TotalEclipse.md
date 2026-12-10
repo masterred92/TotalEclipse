@@ -31,7 +31,7 @@ Nothing is guessed: damage and healing come from Blizzard's own meter after the 
 ### Slash commands
 - `/eclipse` (or `/totaleclipse`): help
 - `/eclipse test`: 10-second preview of the proc look
-- `/eclipse lock` / `unlock`, `resetpos`, `scale 0.5-2`, `size <w> <h>`, `show` / `hide`
+- `/eclipse lock` / `unlock`, `resetpos`, `scale 0.5-2`, `size [w] [h]`, `show` / `hide`
 - `/eclipse sound every|spend|record|off`, `/eclipse soundfile theme|<name>`
 - `/eclipse fade`, `compact`, `clickthrough`, `menu` (right-click the box for the same menu)
 - `/eclipse meter`: what the damage meter shows for your last fight

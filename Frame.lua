@@ -382,11 +382,11 @@ local function help()
   local files = {}
   for k in pairs(S.sounds) do files[#files + 1] = k end
   table.sort(files)
-  Core.Print(c .. " show | hide | lock | unlock | resetpos | scale 0.5-2 | size <w> <h> | reset | test")
+  Core.Print(c .. " show | hide | lock | unlock | resetpos | scale 0.5-2 | size [w] [h] | reset | test")
   Core.Print(c .. " sound every|spend|record|off  |  soundfile theme|" .. table.concat(files, "|"))
   Core.Print(c .. " fade | compact | clickthrough | menu")
   Core.Print(c .. " learn | learn show | learn clear  (" .. L["records spell IDs, buffs and meter lines for the in-game check"] .. ")")
-  Core.Print(c .. " meter | theme | debug | report | relearn  (" .. L["forget the auto-learned spell IDs"] .. ")")
+  Core.Print(c .. " meter | history | theme | debug | report | relearn  (" .. L["forget the auto-learned spell IDs"] .. ")")
 end
 
 local function handle(msg)

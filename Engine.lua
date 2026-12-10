@@ -730,9 +730,11 @@ function E.HistoryLines()
   for i = #history, math.max(1, #history - 19), -1 do
     local h = history[i]
     local counts = h.counters
-    lines[#lines + 1] = ("%s | %ds | %s | observed gains %d, spent %d, wasted %d | main meter %s"):format(
-      date("%d %b %H:%M", h.at), math.floor(h.duration), h.mode or "unknown", counts.gained or 0,
-      counts.spent or 0, counts.wasted or 0, E.Short(h.groups[S.meter.main]))
+    -- Instant procs (Overload, extra swings) are never spent or wasted, so only their gains are shown.
+    local observed = S.proc.instant and ("observed gains %d"):format(counts.gained or 0)
+      or ("observed gains %d, spent %d, wasted %d"):format(counts.gained or 0, counts.spent or 0, counts.wasted or 0)
+    lines[#lines + 1] = ("%s | %ds | %s | %s | main meter %s"):format(
+      date("%d %b %H:%M", h.at), math.floor(h.duration), h.mode or "unknown", observed, E.Short(h.groups[S.meter.main]))
   end
   if #lines == 0 then lines[1] = "No recorded fights yet." end
   return lines
