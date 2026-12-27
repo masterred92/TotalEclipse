@@ -11,6 +11,10 @@ local frame, db, settings
 local flash = nil   -- { text = , untilT = } a short headline after a spend or a waste
 local preview = nil -- { left = seconds } while the test preview runs
 local hovering = false
+local function mustWait()
+  if C.InCombat() and frame and frame:IsProtected() then UI.layoutPending = true return true end
+  return false
+end
 local BAR = "Interface\\TargetingFrame\\UI-StatusBar"
 local GRIP = "Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up"
 local LOCKED, UNLOCKED = "Interface\\Buttons\\LockButton-Locked-Up", "Interface\\Buttons\\LockButton-Unlocked-Up"
@@ -63,6 +67,7 @@ local function label(text) return GOLD .. text .. ":|r " end
 local function clock() return C.Clock() end
 
 function UI.Place()
+  if not frame or mustWait() then return end
   frame:ClearAllPoints()
   local p = db.point
   if p then frame:SetPoint(p[1], UIParent, p[1], p[2], p[3])
@@ -82,7 +87,7 @@ function UI.ApplyTheme(th)
 end
 
 function UI.ClickThroughActive() return settings.locked == true and settings.clickThrough == true end
-function UI.UpdateMouse() if frame then frame:EnableMouse(not UI.ClickThroughActive()) end end
+function UI.UpdateMouse() if frame and not mustWait() then frame:EnableMouse(not UI.ClickThroughActive()) end end
 function UI.UpdateLock()
   frame.lock.icon:SetTexture(settings.locked and LOCKED or UNLOCKED)
   frame.grip:SetShown(not settings.locked and not settings.compact)
@@ -90,6 +95,8 @@ function UI.UpdateLock()
 end
 
 function UI.ApplyLayout()
+  if not frame or mustWait() then return false end
+  UI.layoutPending = false
   frame:SetScale(settings.scale or 1)
   local compact = settings.compact == true
   frame:SetSize(settings.width, compact and COMPACT_H or settings.height)
@@ -113,7 +120,7 @@ function UI.UpdateAlpha() if frame then frame:SetAlpha(UI.TargetAlpha()) end end
 local function hoverCheck() hovering = frame and frame:IsMouseOver() or false; UI.UpdateAlpha() end
 
 function UI.UpdateVisibility()
-  if not frame then return end
+  if not frame or mustWait() then return end
   frame:SetShown(settings.shown and E.ClassMatches())
 end
 
@@ -133,11 +140,11 @@ function UI.Build(database, s)
   frame:SetScript("OnEnter", function() hovering = true; UI.UpdateAlpha() end)
   frame:SetScript("OnLeave", hoverCheck)
   frame:SetScript("OnMouseUp", function(self, button) if button == "RightButton" then UI.OpenMenu(self) end end)
-  frame:SetScript("OnDragStart", function(self) if not settings.locked then self:StartMoving() end end)
+  frame:SetScript("OnDragStart", function(self) if not settings.locked and not C.InCombat() then self:StartMoving() end end)
   frame:SetScript("OnDragStop", function(self)
     self:StopMovingOrSizing()
     local p, _, _, x, y = self:GetPoint()
-    db.point = { p, x, y }
+    if p then db.point = { p, x, y } end
   end)
 
   frame.glow = frame:CreateTexture(nil, "BACKGROUND", nil, 1)
@@ -202,7 +209,7 @@ function UI.Build(database, s)
   grip:SetSize(14, 14)
   grip:SetPoint("BOTTOMRIGHT", -4, 4)
   grip:SetNormalTexture(GRIP)
-  grip:SetScript("OnMouseDown", function() if not settings.locked then frame:StartSizing("BOTTOMRIGHT") end end)
+  grip:SetScript("OnMouseDown", function() if not settings.locked and not C.InCombat() then frame:StartSizing("BOTTOMRIGHT") end end)
   grip:SetScript("OnMouseUp", function()
     frame:StopMovingOrSizing()
     settings.width = math.floor(frame:GetWidth() + 0.5)
@@ -210,7 +217,6 @@ function UI.Build(database, s)
   end)
   frame.grip = grip
   frame:SetScript("OnSizeChanged", function() UI.Refresh() end)
-  frame:SetScript("OnUpdate", function(_, elapsed) UI.Tick(elapsed) end)
   UI.Place()
   UI.ApplyLayout()
   UI.ApplyTheme(E.theme)
@@ -240,6 +246,18 @@ function UI.Headline()
 end
 
 local tickAcc = 0
+local function onUpdate(_, elapsed) UI.Tick(elapsed) end
+local function syncTicker()
+  if not frame then return end
+  if E.proc.up or preview ~= nil or flash ~= nil then
+    if not frame:GetScript("OnUpdate") then
+      tickAcc = 0
+      frame:SetScript("OnUpdate", onUpdate)
+    end
+  elseif frame:GetScript("OnUpdate") then
+    frame:SetScript("OnUpdate", nil)
+  end
+end
 function UI.Tick(elapsed)
   tickAcc = tickAcc + (elapsed or 0)
   if tickAcc < 0.2 then return end
@@ -251,6 +269,7 @@ function UI.Tick(elapsed)
   end
   if flash and clock() >= flash.untilT then flash = nil end
   UI.RenderLive()
+  syncTicker()
 end
 
 function UI.OnProc(up)
@@ -258,26 +277,39 @@ function UI.OnProc(up)
   frame.glow:SetShown(up or preview ~= nil)
   UI.UpdateAlpha()
   UI.RenderLive()
+  syncTicker()
 end
 function UI.OnInstant()
   flash = { text = S.text.up, untilT = clock() + FLASH_SECONDS }
   if frame then frame.glow:Show(); C_Timer.After(FLASH_SECONDS, function() if frame and not E.proc.up and not preview then frame.glow:Hide() end end) end
   UI.UpdateAlpha()
   UI.RenderLive()
+  syncTicker()
 end
 function UI.OnSpent()
   flash = { text = S.text.spent, untilT = clock() + FLASH_SECONDS }
   UI.RenderLive()
+  syncTicker()
 end
 function UI.OnWaste(kind, n)
   local word = kind == "capped" and L["capped"] or (kind == "overwritten" and L["overwritten"] or L["expired"])
   local title = (settings.compact and (S.text.wastedShort or L["LOST"])) or S.text.wasted
   flash = { text = ("%s  -%d %s"):format(title, n, word), untilT = clock() + FLASH_SECONDS, waste = true }
   UI.RenderLive()
+  syncTicker()
 end
 function UI.OnCombat()
+  if C.InCombat() then
+    if preview then UI.StopPreview() end
+    if frame then frame:StopMovingOrSizing() end
+  elseif UI.layoutPending then
+    UI.ApplyLayout()
+    UI.Place()
+    UI.UpdateVisibility()
+  end
   UI.UpdateAlpha()
   UI.Refresh()
+  syncTicker()
 end
 
 function UI.StartPreview()
@@ -287,6 +319,7 @@ function UI.StartPreview()
   E.Play()
   UI.UpdateAlpha()
   UI.RenderLive()
+  syncTicker()
   return true
 end
 function UI.StopPreview()
@@ -294,6 +327,7 @@ function UI.StopPreview()
   if frame then frame.glow:SetShown(E.proc.up) end
   UI.UpdateAlpha()
   UI.Refresh()
+  syncTicker()
 end
 function UI.PreviewActive() return preview ~= nil end
 
@@ -424,7 +458,8 @@ local function handle(msg)
     if not UI.StartPreview() then Core.Print(L["not in combat."]) end
   elseif cmd == "learn" then
     if a == "show" then
-      Core.ShowText(S.id .. "Learn", S.title .. " - " .. L["learn mode"], table.concat(E.LearnLines(), "\n"))
+      if C.InCombat() then Core.Print(L["not in combat."])
+      else Core.ShowText(S.id .. "Learn", S.title .. " - " .. L["learn mode"], table.concat(E.LearnLines(), "\n")) end
     elseif a == "clear" then db.learn = nil; Core.Print(L["learn mode records cleared."])
     else settings.learn = not settings.learn; Core.Print(L["learn mode:"] .. " " .. onOff(settings.learn)) end
   elseif cmd == "relearn" then
@@ -453,7 +488,7 @@ local function handle(msg)
     Core.Print("Recent fights: observed counts only; unavailable meter values are unknown.")
     for _, line in ipairs(E.HistoryLines()) do Core.Print(line) end
   elseif cmd == "debug" then Core.PrintDebug()
-  elseif cmd == "report" then Core.ShowReport(E.StateLines())
+  elseif cmd == "report" then if C.InCombat() then Core.Print(L["not in combat."]) else Core.ShowReport(E.StateLines()) end
   else help() end
 end
 UI.Handle = handle
